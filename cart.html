@@ -1,0 +1,101 @@
+<style>
+  body{font-family: Arial, sans-serif; margin: 10px; background: #f4f6f8;}
+  .item{background: white; border-radius: 8px; padding: 10px; margin-bottom: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.2);}
+  button{padding: 10px; border: none; border-radius: 4px; background: #2563eb; color: white; margin-top: 8px;}
+  .red{background: #dc2626;}
+</style>
+
+<a href="products.html">&larr; Continue shopping</a>
+<h2>Your Cart</h2>
+
+<div id="cart"></div>
+<div id="paypal-button"></div>
+<p id="status"></p>
+
+<script src="https://www.paypal.com/sdk/js?client-id=AX-MD0yEi7HrlcBIYVEl1nfL_5I2QNzAKpr2ascSkikwEjmlQUXCh9ak9diq1sW7AFt6tGLVOX76Wsef&currency=USD"></script>
+
+<script>
+let api = "http://127.0.0.1:5000/api";
+let cart = JSON.parse(localStorage.getItem("cart")) || [];
+
+function savecart() {
+  localStorage.setItem("cart", JSON.stringify(cart));
+}
+
+function removeitem(i) {
+  cart.splice(i, 1);
+  savecart();
+  showcart();
+}
+
+function clearcart() {
+  cart = [];
+  savecart();
+  showcart();
+}
+
+function showcart() {
+  let html = "";
+  let total = 0;
+
+  for (let i = 0; i < cart.length; i++) {
+    let item = cart[i];
+    let sub = item.price * item.qty;
+    total = total + sub;
+    html = html + "<div class='item'>";
+    html = html + "<b>" + item.name + "</b><br>";
+    html = html + "$" + item.price + " x " + item.qty + " = $" + sub + "<br>";
+    html = html + "<button class='red' onclick='removeitem(" + i + ")'>remove</button>";
+    html = html + "</div>";
+  }
+
+  if (html == "") {
+    html = "<p>Your cart is empty</p>";
+  } else {
+    html = html + "<h3>Total: $" + total + "</h3>";
+    html = html + "<button class='red' onclick='clearcart()'>Clear cart</button>";
+  }
+  document.getElementById("cart").innerHTML = html;
+}
+
+showcart();
+
+if (typeof paypal == "undefined") {
+  document.getElementById("status").innerHTML = "PayPal did not load. Check your internet and the Client ID.";
+} else {
+  paypal.Buttons({
+    createOrder: async function () {
+      let items = [];
+      for (let i = 0; i < cart.length; i++) {
+        items.push({id: cart[i].id, qty: cart[i].qty});
+      }
+      let res = await fetch(api + "/paypal/create-order", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({items: items})
+      });
+      let data = await res.json();
+      if (!data.id) {
+        alert(data.error || "Could not create the order");
+        throw new Error("create failed");
+      }
+      return data.id;
+    },
+    onApprove: async function (data) {
+      let res = await fetch(api + "/paypal/capture-order/" + data.orderID, {method: "POST"});
+      let result = await res.json();
+      if (result.status == "COMPLETED") {
+        cart = [];
+        savecart();
+        showcart();
+        alert("Payment successful!");
+      } else {
+        alert("Payment failed");
+      }
+    },
+    onError: function () {
+      alert("PayPal error");
+    }
+  }).render("#paypal-button");
+}
+</>

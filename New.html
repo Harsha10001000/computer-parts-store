@@ -1,0 +1,185 @@
+
+<style>
+  body{font-family: Arial, sans-serif; margin: 10px;}
+  input, select{margin-bottom: 4px;}
+  .box{position:relative; display:inline-block;}
+  #menu{position:absolute; display:none; background:white; border:1px solid grey; list-style:none; margin:0; padding:0; width:180px;}
+  #menu li{padding:8px; cursor:pointer;}
+  #menu li:hover{background:lightgrey;}
+</style>
+
+<input id="name" placeholder="Name">
+<input id="price" placeholder="Price">
+<input id="stock" placeholder="Stock">
+<input id="image" placeholder="Image link">
+<select id="category">
+  <option value="">Category</option>
+  <option>Graphics card</option>
+  <option>Laptop</option>
+  <option>Processor</option>
+  <option>Memory</option>
+  <option>Storage</option>
+</select>
+<input id="brand" placeholder="Brand">
+<button id="addbtn" onclick="addproduct()">add</button>
+
+<div class="box">
+  <button onclick="togglemenu()">sort by price</button>
+  <ul id="menu">
+    <li onclick="sortprice('up')">ascending</li>
+    <li onclick="sortprice('down')">descending</li>
+  </ul>
+</div>
+<p id="status"></p>
+<table border="1" id="t"></table>
+
+<script>
+let api = "http://127.0.0.1:5000/api/products";
+let headers = ["image","name","category","brand","price","stock","action"];
+let keys = ["name","category","brand","price","stock"];
+let editing = -1;
+let products = [];
+
+async function loadproducts() {
+  let s = document.getElementById("status");
+  try {
+    let res = await fetch(api);
+    products = await res.json();
+    s.innerHTML = "";
+    showtable();
+  } catch (e) {
+    s.innerHTML = "Server is not running. Start it in Termux.";
+  }
+}
+
+async function addproduct() {
+  let name = document.getElementById("name").value.trim();
+  let price = Number(document.getElementById("price").value);
+  let stock = Number(document.getElementById("stock").value);
+  let image = document.getElementById("image").value.trim();
+  let category = document.getElementById("category").value;
+  let brand = document.getElementById("brand").value.trim();
+
+  if (name == "" || isNaN(price) || price <= 0) {
+    alert("Enter a valid name and price");
+    return;
+  }
+  if (isNaN(stock) || stock < 0) {
+    alert("Stock must be 0 or more");
+    return;
+  }
+
+  let data = {name: name, price: price, stock: stock, image: image, category: category, brand: brand};
+
+  try {
+    if (editing == -1) {
+      await fetch(api, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(data)
+      });
+    } else {
+      let id = products[editing].id;
+      await fetch(api + "/" + id, {
+        method: "PUT",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(data)
+      });
+      editing = -1;
+    }
+  } catch (e) {
+    alert("Could not reach the server");
+    return;
+  }
+
+  document.getElementById("addbtn").innerHTML = "add";
+  document.getElementById("name").value = "";
+  document.getElementById("price").value = "";
+  document.getElementById("stock").value = "";
+  document.getElementById("image").value = "";
+  document.getElementById("category").value = "";
+  document.getElementById("brand").value = "";
+  await loadproducts();
+}
+
+function editproduct(r) {
+  document.getElementById("name").value = products[r].name;
+  document.getElementById("price").value = products[r].price;
+  document.getElementById("stock").value = products[r].stock;
+  document.getElementById("image").value = products[r].image;
+  document.getElementById("category").value = products[r].category;
+  document.getElementById("brand").value = products[r].brand;
+  editing = r;
+  document.getElementById("addbtn").innerHTML = "save";
+}
+
+async function deleteproduct(r) {
+  let id = products[r].id;
+  await fetch(api + "/" + id, {method: "DELETE"});
+  editing = -1;
+  document.getElementById("addbtn").innerHTML = "add";
+  await loadproducts();
+}
+
+function togglemenu() {
+  let m = document.getElementById("menu");
+  if (m.style.display == "block") {
+    m.style.display = "none";
+  } else {
+    m.style.display = "block";
+  }
+}
+
+function sortprice(dir) {
+  for (let i = 0; i < products.length; i++) {
+    let best = i;
+    for (let j = i + 1; j < products.length; j++) {
+      if (dir == "up") {
+        if (products[j].price < products[best].price) {
+          best = j;
+        }
+      } else {
+        if (products[j].price > products[best].price) {
+          best = j;
+        }
+      }
+    }
+    let temp = products[i];
+    products[i] = products[best];
+    products[best] = temp;
+  }
+  editing = -1;
+  document.getElementById("addbtn").innerHTML = "add";
+  showtable();
+  document.getElementById("menu").style.display = "none";
+}
+
+function showtable() {
+  let html = "<tr>";
+  for (let c = 0; c < headers.length; c++) {
+    html = html + "<th>" + headers[c] + "</th>";
+  }
+  html = html + "</tr>";
+
+  for (let r = 0; r < products.length; r++) {
+    html = html + "<tr>";
+
+    if (products[r].image == "") {
+      html = html + "<td>no image</td>";
+    } else {
+      html = html + "<td><img src='" + products[r].image + "' width='60'></td>";
+    }
+
+    for (let c = 0; c < keys.length; c++) {
+      html = html + "<td>" + products[r][keys[c]] + "</td>";
+    }
+    html = html + "<td><button onclick='editproduct(" + r + ")'>edit</button> ";
+    html = html + "<button onclick='deleteproduct(" + r + ")'>delete</button></td>";
+    html = html + "</tr>";
+  }
+  document.getElementById("t").innerHTML = html;
+}
+
+showtable();
+loadproducts();
+</script>

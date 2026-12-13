@@ -1,0 +1,154 @@
+<style>
+  body{font-family: Arial, sans-serif; margin: 10px; background: #f4f6f8;}
+  #search{width: 100%; padding: 10px; box-sizing: border-box; margin-bottom: 10px;}
+  #cats button{padding: 8px 12px; margin: 0 6px 6px 0; border: 1px solid #2563eb; border-radius: 16px; background: white; color: #2563eb;}
+  #cats button.on{background: #2563eb; color: white;}
+  .card{background: white; border-radius: 8px; padding: 10px; margin-bottom: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.2);}
+  .card img{width: 100%; max-height: 180px; object-fit: contain;}
+  .card h3{margin: 8px 0 4px 0;}
+  .brand{color: grey; font-size: 14px;}
+  .price{color: #2563eb; font-size: 20px; font-weight: bold;}
+  .stock{color: grey; font-size: 14px;}
+  .card button{width: 100%; padding: 10px; margin-top: 8px; border: none; border-radius: 4px; background: #2563eb; color: white;}
+  .card button:disabled{background: grey;}
+</style>
+
+<h2>Computer Parts Store</h2>
+<a href="cart.html">View cart (<span id="count">0</span>)</a>
+<input id="search" placeholder="Search products..." oninput="showproducts()">
+<div id="cats"></div>
+<p id="status"></p>
+<div id="list"></div>
+
+<script>
+let api = "http://127.0.0.1:5000/api/products";
+let cart = JSON.parse(localStorage.getItem("cart")) || [];  
+let products = [];
+let cats = [];
+let chosen = "";
+
+async function loadproducts() {
+  let s = document.getElementById("status");
+  s.innerHTML = "Loading...";
+  try {
+    let res = await fetch(api);
+    products = await res.json();
+    s.innerHTML = "";
+    showcategories();
+    showproducts();
+  } catch (e) {
+    s.innerHTML = "Server is not running. Start it in Termux.";
+  }
+}
+
+function showcategories() {
+  cats = [];
+  for (let r = 0; r < products.length; r++) {
+    let c = products[r].category;
+    if (c != "" && cats.indexOf(c) == -1) {
+      cats.push(c);
+    }
+  }
+
+  let cls = "";
+  if (chosen == "") {
+    cls = "on";
+  }
+  let html = "<button class='" + cls + "' onclick='choose(-1)'>All</button>";
+
+  for (let i = 0; i < cats.length; i++) {
+    cls = "";
+    if (cats[i] == chosen) {
+      cls = "on";
+    }
+    html = html + "<button class='" + cls + "' onclick='choose(" + i + ")'>" + cats[i] + "</button>";
+  }
+  document.getElementById("cats").innerHTML = html;
+}
+
+function choose(i) {
+  if (i == -1) {
+    chosen = "";
+  } else {
+    chosen = cats[i];
+  }
+  showcategories();
+  showproducts();
+}
+
+function showproducts() {
+  let text = document.getElementById("search").value.toLowerCase();
+  let html = "";
+
+  for (let r = 0; r < products.length; r++) {
+    let p = products[r];
+
+    if (p.name.toLowerCase().indexOf(text) == -1) {
+      continue;
+    }
+    if (chosen != "" && p.category != chosen) {
+      continue;
+    }
+
+    html = html + "<div class='card'>";
+    if (p.image != "") {
+      html = html + "<img src='" + p.image + "'>";
+    }
+    html = html + "<h3>" + p.name + "</h3>";
+    if (p.brand != "") {
+      html = html + "<div class='brand'>" + p.brand + "</div>";
+    }
+    html = html + "<div class='price'>$" + p.price + "</div>";
+
+    if (p.stock > 0) {
+      html = html + "<div class='stock'>" + p.stock + " in stock</div>";
+      html = html + "<button onclick='buy(" + r + ")'>Buy</button>";
+    } else {
+      html = html + "<div class='stock'>out of stock</div>";
+      html = html + "<button disabled>sold out</button>";
+    }
+    html = html + "</div>";
+  }
+
+  if (html == "") {
+    html = "<p>No products found</p>";
+  }
+  document.getElementById("list").innerHTML = html;
+}
+
+function savecart() {
+  localStorage.setItem("cart", JSON.stringify(cart));
+}
+
+function showcount() {
+  let n = 0;
+  for (let i = 0; i < cart.length; i++) {
+    n = n + cart[i].qty;
+  }
+  document.getElementById("count").innerHTML = n;
+}
+
+function buy(r) {
+  let p = products[r];
+
+  for (let i = 0; i < cart.length; i++) {
+    if (cart[i].id == p.id) {
+      if (cart[i].qty < p.stock) {
+        cart[i].qty = cart[i].qty + 1;
+      } else {
+        alert("No more stock");
+      }
+      savecart();
+      showcount();
+      return;
+    }
+  }
+
+  cart.push({id: p.id, name: p.name, price: p.price, qty: 1});
+  savecart();
+  showcount();
+}
+
+loadproducts();
+showcount();
+</script>
